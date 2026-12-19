@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾图 · AI 视觉管家</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:0 5%;background:#f6f7f2;color:#193d36;font:16px/1.65 system-ui}header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}header{padding:24px 0;border-bottom:1px solid #dce2da}strong{font-size:21px}small,p,h3{color:#667a71;font-size:14px}h1{font-size:clamp(30px,5vw,46px);margin:42px 0 0;letter-spacing:-1px}p{margin:6px 0 24px}main{display:grid;grid-template-columns:1fr 1fr;gap:22px}section{background:white;padding:26px;border-radius:24px;box-shadow:0 6px 24px #183a3008;border:1px solid #e6eae2;min-width:0;overflow-wrap:anywhere}h2{font-size:19px;margin:0 0 20px}h3{margin:18px 0 5px;font-weight:500}label{position:relative;display:grid;place-items:center;text-align:center;height:300px;border:1px dashed #97b4a7;background:#f2f7f2;border-radius:16px;cursor:pointer}label:hover,label:focus-within{border-color:teal;background:#ebf4ed}input,img{position:absolute;width:100%;height:100%;object-fit:contain;opacity:0;cursor:pointer}input{z-index:1}img[src]{opacity:1;border-radius:15px;background:#eef2ec}button{border:0;border-radius:12px;background:#126453;color:white;font:bold 16px system-ui;cursor:pointer;padding:14px;width:100%}button:disabled{opacity:.48;cursor:default}#status{display:block;margin:12px 0;min-height:24px}article{border-top:1px solid #edf0eb;padding-bottom:15px;color:#82928c}article.ready{color:#183e33}span{display:inline-block;background:#e3f3e9;color:#18604c;font-size:14px;border-radius:8px;padding:3px 9px;margin:3px}#copy{width:auto;font-size:13px;padding:7px 12px}svg{display:block;margin:0 auto 24px} @media(max-width:720px){main{grid-template-columns:1fr}section{padding:18px}label{height:230px}}
+</style>
+<header><strong>◈ 拾图</strong><small>AI 视觉管家　·　Gemini 3.8 Flash</small></header>
+<h1>把图片整理成可检索的信息</h1><p>选图仅在本机预览。点击分析后，后端会将原图发送至 AI Builders 模型服务，本应用不保存图片。</p>
+<main><section><h2>图片预览</h2>
+<label><div><svg width="108" height="82" viewBox="0 0 108 82"><rect x="10" y="10" width="80" height="60" rx="10" fill="#aed3ba" transform="rotate(-12 50 40)"/><g transform="rotate(8 60 43)"><rect x="20" y="12" width="80" height="62" rx="9" fill="white"/><rect x="26" y="18" width="68" height="50" rx="5" fill="#daeae1"/><circle cx="75" cy="31" r="7" fill="#f5ba61"/><path d="M26 60L48 34 69 56 80 45 94 59V68H26" fill="#35836b"/></g></svg><b>点击选择或拖入图片</b><br><small>JPG、PNG、WebP · 最大 8 MB</small></div><img id="preview" alt=""><input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+<small id="status" role="status">等待选择图片</small><button id="run" disabled>开始分析</button></section>
+<section><h2>分析结果</h2>
+<article><h3>图片类别</h3><div>—</div></article>
+<article><h3>核心文字摘要</h3><div>—</div></article>
+<article><h3>结构化标签</h3><div>—</div></article>
+<article><h3>建议文件名</h3><footer><div>—</div><button id="copy" disabled>复制</button></footer></article></section></main>
+<script>
+const [category,summary,tags,nameBox]=document.querySelectorAll('article div')
+const statusBox=document.querySelector('#status'), file=document.querySelector('#file'), run=document.querySelector('#run'), copy=document.querySelector('#copy'), preview=document.querySelector('img')
+let photo
+file.onchange=()=>{
+ photo=file.files[0]
+ URL.revokeObjectURL(preview.src)
+ preview.removeAttribute('src')
+ run.disabled=copy.disabled=true
+ copy.textContent='复制'
+ document.querySelectorAll('article').forEach(a=>{a.className='';a.querySelector('div').textContent='—'})
+ if(!photo||!['image/jpeg','image/png','image/webp'].includes(photo.type)||photo.size>8388608){statusBox.textContent='请选择 8 MB 以内的 JPG、PNG 或 WebP';return}
+ preview.onload=()=>{run.disabled=false;statusBox.textContent=photo.name+' · 点击预览可更换'}
+ preview.onerror=()=>statusBox.textContent='无法读取图片，请重新选择'
+ preview.src=URL.createObjectURL(photo)
+}
+run.onclick=async()=>{
+ file.disabled=run.disabled=true
+ statusBox.textContent='正在识别图片，请稍候…'
+ try{
+ const res=await fetch('/analyze',{method:'POST',body:photo})
+ const data=await res.json()
+ if(!res.ok)throw Error(data.error||'请求失败')
+ category.textContent=data.category
+ summary.textContent=data.summary
+ tags.replaceChildren()
+ for(const [key,values] of Object.entries(data.tags)){
+ const row=document.createElement('div')
+ row.textContent=key+' '
+ for(const value of values){let chip=document.createElement('span');chip.textContent=value;row.append(chip)}
+ tags.append(row)
+ }
+ nameBox.textContent=data.name+'.'+(photo.type==='image/jpeg'?(/\.jpeg$/i.test(photo.name)?'jpeg':'jpg'):photo.type.split('/')[1])
+ document.querySelectorAll('article').forEach(a=>a.className='ready')
+ copy.disabled=false
+ copy.textContent='复制'
+ statusBox.textContent='分析完成 · 原文件未修改'
+ }catch(e){statusBox.textContent=e.message}
+ finally{file.disabled=run.disabled=false}
+}
+copy.onclick=async()=>{try{await navigator.clipboard.writeText(nameBox.textContent);copy.textContent='已复制'}catch{copy.textContent='请手动复制'}}
+</script></html>
