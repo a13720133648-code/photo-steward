@@ -76,10 +76,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         host = self.headers.get("Host", "")
-        origin = ("https://" if CLOUD else "http://") + host
+        # The cloud reverse proxy can rewrite Host before forwarding requests.
+        origin = os.getenv("PUBLIC_ORIGIN", "https://" + host) if CLOUD else "http://" + HOST
         if (self.path != "/analyze" or not host or (not CLOUD and host != HOST)
                 or self.headers.get("Origin") != origin):
-            return self.reply(403, {})
+            return self.reply(403, {"error":"来源校验失败，请从应用正式网址打开并刷新后重试"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
